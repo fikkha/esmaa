@@ -382,7 +382,7 @@ const ic=(n,c)=>`<svg class="ic${c?' '+c:''}" viewBox="0 0 24 24" aria-hidden="t
 
 /* ---------- state ---------- */
 const KEY='esmaa_v1';
-const DEF={v:1,name:'',seen:{notice:false,about:false,name:false},set:{ui:'ar',theme:'auto',src:'auto',tgt:'same',voice:'',rate:1,fs:19,trOk:false},docs:[],cur:null};
+const DEF={v:1,name:'',seen:{notice:false,about:false,name:false},set:{ui:'ar',theme:'auto',src:'auto',tgt:'same',voice:'',rate:1,fs:19,trOk:false,engine:'pro',pv:{}},docs:[],cur:null};
 let S;try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'));S.set=Object.assign({},DEF.set,S.set||{});S.seen=Object.assign({},DEF.seen,S.seen||{});if(!Array.isArray(S.docs))S.docs=[]}catch(e){S=JSON.parse(JSON.stringify(DEF))}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast(T('مساحة التخزين في المتصفح امتلأت — احذف مستندات قديمة','Browser storage is full — delete old documents'));return false}}
 const T=(a,e)=>S.set.ui==='en'?e:a;
@@ -430,6 +430,52 @@ function voicesFor(code){return VOICES.filter(v=>vlang(v).split('-')[0]===code)}
 function pickVoice(code){const list=voicesFor(code);if(!list.length)return null;
  const chosen=S.set.voice&&list.find(v=>v.voiceURI===S.set.voice);if(chosen)return chosen;
  return list.find(v=>/premium|enhanced|natural|neural/i.test(v.name))||list.find(v=>v.localService)||list[0]}
+/* ---------- pro voices (Azure via FIKKHA worker) ---------- */
+const TTS='https://esmaa-voice.dentistalfahad.workers.dev';
+const PRO={ar:[['ar-KW-FahedNeural','فهد · كويتي','Fahed · Kuwaiti'],['ar-KW-NouraNeural','نورة · كويتية','Noura · Kuwaiti'],['ar-SA-HamedNeural','حامد · سعودي','Hamed · Saudi'],['ar-SA-ZariyahNeural','زارية · سعودية','Zariyah · Saudi'],['ar-AE-HamdanNeural','حمدان · إماراتي','Hamdan · Emirati'],['ar-AE-FatimaNeural','فاطمة · إماراتية','Fatima · Emirati'],['ar-EG-ShakirNeural','شاكر · مصري','Shakir · Egyptian'],['ar-EG-SalmaNeural','سلمى · مصرية','Salma · Egyptian']],
+ en:[['en-US-AndrewNeural','Andrew · أمريكي','Andrew · US'],['en-US-AvaNeural','Ava · أمريكية','Ava · US'],['en-GB-RyanNeural','Ryan · بريطاني','Ryan · UK'],['en-GB-SoniaNeural','Sonia · بريطانية','Sonia · UK']],
+ fr:[['fr-FR-HenriNeural','Henri','Henri'],['fr-FR-DeniseNeural','Denise','Denise']],tr:[['tr-TR-AhmetNeural','Ahmet','Ahmet'],['tr-TR-EmelNeural','Emel','Emel']],
+ es:[['es-ES-AlvaroNeural','Álvaro','Álvaro'],['es-ES-ElviraNeural','Elvira','Elvira']],de:[['de-DE-ConradNeural','Conrad','Conrad'],['de-DE-KatjaNeural','Katja','Katja']],
+ ur:[['ur-PK-AsadNeural','Asad','Asad'],['ur-PK-UzmaNeural','Uzma','Uzma']],hi:[['hi-IN-MadhurNeural','Madhur','Madhur'],['hi-IN-SwaraNeural','Swara','Swara']]};
+const FREE=500000;
+const proOn=()=>S.set.engine!=='device';
+function proVoice(lg){const l=PRO[lg];if(!l)return null;const c=(S.set.pv||{})[lg];return (l.find(v=>v[0]===c)||l[0])[0]}
+function month(){const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)}
+function countUse(n){if(!S.use||S.use.m!==month())S.use={m:month(),c:0};S.use.c+=n;save()}
+function usedNow(){return S.use&&S.use.m===month()?S.use.c:0}
+const A=new Audio();A.preload='auto';A.setAttribute('playsinline','');
+const CACHE=new Map();
+function ttsUrl(text,voice){const k=voice+'|'+text;if(CACHE.has(k))return CACHE.get(k);
+ const p=fetch(TTS,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice,rate:1})})
+  .then(r=>{if(!r.ok)throw new Error('tts '+r.status);return r.blob()}).then(b=>{countUse(text.length);return URL.createObjectURL(b)});
+ p.catch(()=>CACHE.delete(k));CACHE.set(k,p);
+ if(CACHE.size>40){const [k0,p0]=CACHE.entries().next().value;CACHE.delete(k0);p0.then(u=>setTimeout(()=>URL.revokeObjectURL(u),60000)).catch(()=>{})}
+ return p}
+function silentWav(){const n=800,b=new ArrayBuffer(44+n),v=new DataView(b);const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
+ return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+let aUnlocked=false;function unlockAudio(){if(aUnlocked)return;aUnlocked=true;try{A.src=silentWav();const p=A.play();p&&p.catch(()=>{aUnlocked=false})}catch(e){aUnlocked=false}}
+function prefetchNextPage(d){if(isTr(d))return;const np=d.pos.page+1;if(np>=d.pages.length||(d.fail||[]).includes(np))return;const lg=curLang(d),v=proVoice(lg);if(!v)return;
+ splitSentences(d.pages[np]).slice(0,2).forEach(x=>ttsUrl(x.t,v))}
+function speakPro(i,sents,lg){const voice=proVoice(lg);const my=SP.tok=(SP.tok||0)+1;
+ try{if(SY&&(SY.speaking||SY.pending))SY.cancel()}catch(e){}
+ for(let k=1;k<=3&&i+k<sents.length;k++)ttsUrl(sents[i+k].t,voice);
+ if(i>=sents.length-3)prefetchNextPage(curDoc());
+ A.onended=()=>{if(SP.tok!==my||!SP.on||SP.paused)return;speakFrom(i+1)};
+ ttsUrl(sents[i].t,voice).then(u=>{if(SP.tok!==my||!SP.on||SP.paused)return;SP.swap=true;A.src=u;A.playbackRate=+S.set.rate||1;const p=A.play();SP.swap=false;mediaState();return p})
+  .catch(err=>{if(SP.tok!==my)return;SP.swap=false;
+   if(err&&err.name==='NotAllowedError'){SP.paused=true;refreshDock();toast(T('اضغط تشغيل عشان نكمل','Tap play to continue'));return}
+   SP.dev=true;toast(String(err&&err.message).includes('429')?T('خلص رصيد الأصوات الاحترافية — بنكمل بصوت الجهاز','Pro voice limit reached — using device voice'):T('الصوت الاحترافي مو متاح الحين — بنكمل بصوت الجهاز','Pro voice unavailable — using device voice'));speakFrom(i)})}
+A.addEventListener('pause',()=>{if(SP.swap||A.ended||!SP.on||SP.paused)return;if(A.currentTime>0.05&&A.duration&&A.currentTime<A.duration-0.05){SP.paused=true;refreshDock();mediaState()}});
+function mediaState(){if(!('mediaSession'in navigator))return;const d=curDoc();
+ try{navigator.mediaSession.metadata=new MediaMetadata({title:d?d.title:'ESMAA',artist:'ESMAA · FIKKHA',album:d&&d.pages.length>1?T(`صفحة ${d.pos.page+1} من ${d.pages.length}`,`Page ${d.pos.page+1} of ${d.pages.length}`):'ESMAA',artwork:[{src:'apple-touch-icon.png',sizes:'180x180',type:'image/png'}]})}catch(e){}
+ try{navigator.mediaSession.playbackState=SP.on&&!SP.paused?'playing':'paused'}catch(e){}}
+if('mediaSession'in navigator){const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f)}catch(e){}};
+ h('play',()=>{const d=curDoc();if(!d)return;if(SP.on&&SP.paused){SP.paused=false;speakFrom(d.pos.sent);refreshDock()}else if(!SP.on)startSpeech()});
+ h('pause',()=>{if(SP.on&&!SP.paused)pauseSpeech()});
+ h('stop',()=>stopSpeech());
+ h('nexttrack',()=>{const d=curDoc();if(d&&SP.on){SP.paused=false;speakFrom((d.pos.sent||0)+1);refreshDock()}});
+ h('previoustrack',()=>{const d=curDoc();if(d&&SP.on){SP.paused=false;speakFrom(Math.max(0,(d.pos.sent||0)-1));refreshDock()}})}
 function vLabel(v){if(!v)return T('لا يوجد صوت لهذه اللغة على جهازك','No voice for this language on your device');return v.name+' · '+v.lang}
 
 /* ---------- text helpers ---------- */
@@ -479,7 +525,7 @@ function tabbar(){const b=(r,i,l)=>`<button class="${route===r?'on':''}" data-go
 
 /* ---------- onboarding ---------- */
 function notice(){return `<section class="scr noTabs"><div class="ntc card">${LOGO({sig:true})}<h2>${T('تنويه ودي','A friendly note')}</h2>
- <p>${T('هذه نسخة تجريبية من ESMAA. النصوص والملفات تبقى على جهازك، والقراءة الصوتية من أصوات جهازك نفسه.','This is a trial version of ESMAA. Your texts and files stay on your device, and speech uses your device’s own voices.')}</p>
+ <p>${T('هذه نسخة تجريبية من ESMAA. ملفاتك تبقى على جهازك. القراءة بأصوات احترافية من Microsoft Azure، فالجملة اللي تنقرا تنرسل لخدمة الصوت عشان تتحول لصوت، وتقدر تختار صوت جهازك بدالها من الإعدادات.','This is a trial version of ESMAA. Your files stay on your device. Speech uses professional Microsoft Azure voices, so each sentence being read is sent to the voice service; you can switch to your device’s voice in Settings.')}</p>
  <p>${T('فكرة وتطوير: عبدالرحمن الفهد','Idea & development: Abdulrahman Al-Fahad')}</p>
  <button class="btn" data-act="seenNotice">${T('تمام، خلنا نبدأ','OK, let’s start')}</button></div></section>`}
 function about(){const band=(h,i,t,p)=>`<div class="band" style="--h:${h}"><div class="bh"><span class="bd">${ic(i)}</span><span class="ttl">${t}</span></div><p>${p}</p></div>`;
@@ -651,11 +697,11 @@ function highlight(i){const d=curDoc();if(!d)return;if(!screens.length)return;
 function openDoc(id,auto){S.cur=id;const d=curDoc();if(!d)return;d.at=Date.now();d.pos=d.pos||{page:0,sent:0};save();SP.pg=-1;SP.key='';SP.trErr='';route='reader';render();if(auto)startSpeech()}
 function setPos(page,sent){const d=curDoc();d.pos={page,sent,frac:(sent/(Math.max(1,readerSents(d).length)))};d.at=Date.now();save()}
 function startSpeech(){const d=curDoc();if(!d)return;
- if(!SY){toast(T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.'));return}
- unlock();
+ if(!SY&&!proOn()){toast(T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.'));return}
+ SP.dev=false;unlock();
  if(isTr(d)&&pageText(d)==null){if(!S.set.trOk){render();return}SP.on=true;SP.paused=false;refreshDock();ensureTr(d,()=>{if(SP.on)speakFrom(curDoc().pos.sent||0)});return}
- SP.on=true;SP.paused=false;speakFrom(d.pos.sent||0);refreshDock()}
-let unlocked=false;function unlock(){if(unlocked||!SY)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;SY.speak(u)}catch(e){}}
+ SP.on=true;SP.paused=false;speakFrom(d.pos.sent||0);refreshDock();mediaState()}
+let unlocked=false;function unlock(){if(proOn())unlockAudio();if(unlocked||!SY)return;unlocked=true;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;SY.speak(u)}catch(e){}}
 function speakFrom(i){const d=curDoc();if(!d||!SP.on)return;if(isTr(d)&&pageText(d)==null){ensureTr(d,()=>{if(SP.on)speakFrom(i)});return}
  const sents=readerSents(d);
  const failed=(d.fail||[]).includes(d.pos.page)||!sents.length;
@@ -663,6 +709,9 @@ function speakFrom(i){const d=curDoc();if(!d||!SP.on)return;if(isTr(d)&&pageText
   if(d.pos.page<d.pages.length-1){setPos(d.pos.page+1,0);SP.pg=-1;SP.key='';render();ensureTr(curDoc(),()=>setTimeout(()=>{if(SP.on)speakFrom(0)},200))}
   else{SP.on=false;setPos(d.pos.page,0);toast(T('خلص المستند','End of document'));render()}return}
  setPos(d.pos.page,i);highlight(i);
+ {const lg=curLang(d);if(proOn()&&!SP.dev&&proVoice(lg)){speakPro(i,sents,lg);return}}
+ if(!SY){SP.on=false;toast(T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.'));refreshDock();return}
+ SP.tok=(SP.tok||0)+1;try{A.pause()}catch(e){}
  try{if(SY.speaking||SY.pending)SY.cancel()}catch(e){}
  const u=new SpeechSynthesisUtterance(sents[i].t);const src=curLang(d);const v=pickVoice(src);
  if(v){u.voice=v;u.lang=v.lang}else u.lang=src==='ar'?'ar-SA':src;
@@ -670,8 +719,8 @@ function speakFrom(i){const d=curDoc();if(!d||!SP.on)return;if(isTr(d)&&pageText
  u.onend=()=>{if(SP.utt!==my||!SP.on||SP.paused)return;speakFrom(i+1)};
  u.onerror=e=>{if(SP.utt!==my)return;if(e.error==='interrupted'||e.error==='canceled')return;SP.on=false;toast(T('تعذّر تشغيل الصوت على هذا الجهاز.','Speech failed on this device.'));refreshDock()};
  SY.speak(u)}
-function pauseSpeech(){SP.paused=true;SP.utt=null;try{SY.cancel()}catch(e){}refreshDock()}
-function stopSpeech(silent){SP.on=false;SP.paused=false;SP.utt=null;try{SY&&SY.cancel()}catch(e){}document.querySelectorAll('#txt .s.cur').forEach(e=>e.classList.remove('cur'));if(!silent)refreshDock()}
+function pauseSpeech(){SP.paused=true;SP.utt=null;SP.tok=(SP.tok||0)+1;try{A.pause()}catch(e){}try{SY&&SY.cancel()}catch(e){}refreshDock();mediaState()}
+function stopSpeech(silent){SP.on=false;SP.paused=false;SP.utt=null;SP.tok=(SP.tok||0)+1;try{A.pause()}catch(e){}try{SY&&SY.cancel()}catch(e){}mediaState();document.querySelectorAll('#txt .s.cur').forEach(e=>e.classList.remove('cur'));if(!silent)refreshDock()}
 function refreshDock(){if(route!=='reader')return;const b=document.querySelector('[data-act="toggle"]');const playing=SP.on&&!SP.paused;
  if(b){b.innerHTML=ic(playing?'pause':'play');b.setAttribute('aria-label',playing?T('إيقاف مؤقت','Pause'):T('تشغيل','Play'))}
  const s=document.querySelector('[data-act="stop"]');if(s)s.disabled=!SP.on;
@@ -685,14 +734,17 @@ function settings(){const tab=(k,l)=>`<button class="${setTab===k?'on':''}" data
   <label class="f">${T('المظهر','Appearance')}<div class="opt3">${th('auto','auto',T('تلقائي','System'))}${th('light','sun',T('صباحي','Light'))}${th('dark','moon',T('مسائي','Dark'))}</div></label>
   <label class="f">${T('حجم الخط في القراءة','Reading text size')}<div class="opt3">${[17,19,22].map((f,i)=>`<button class="${S.set.fs===f?'on':''}" data-fs="${f}" style="font-size:${13+i*2}px">${[T('صغير','Small'),T('متوسط','Medium'),T('كبير','Large')][i]}</button>`).join('')}</div></label>
   <label class="f">${T('الاسم','Name')}<input class="in" id="nmEdit" value="${es(S.name)}" maxlength="30" placeholder="${T('اسمك','Your name')}"></label>`}
- else if(setTab==='voice'){const langs=[...new Set(['ar','en',...VOICES.map(v=>vlang(v).split('-')[0])])].filter(c=>LANGS[c]);
+ else if(setTab==='voice'){const langs=[...new Set(['ar','en',...Object.keys(PRO),...VOICES.map(v=>vlang(v).split('-')[0])])].filter(c=>LANGS[c]);
   const opt=(c,sel)=>`<option value="${c}"${sel===c?' selected':''}>${lname(c)}</option>`;
   const effSrc=S.set.src==='auto'?(curDoc()?docLang(curDoc()):S.set.ui):S.set.src;const lg=S.set.tgt==='same'?effSrc:S.set.tgt;const vs=voicesFor(lg);
   body=`<div class="rowf"><label class="f">${T('لغة النص','Text language')}<select class="in" id="selSrc"><option value="auto"${S.set.src==='auto'?' selected':''}>${T('تلقائي','Auto-detect')}</option>${langs.map(c=>opt(c,S.set.src)).join('')}</select></label>
   <label class="f">${T('لغة الاستماع','Listen in')}<select class="in" id="selTgt"><option value="same"${S.set.tgt==='same'?' selected':''}>${T('نفس لغة النص','Same as text')}</option>${langs.map(c=>opt(c,S.set.tgt)).join('')}</select></label></div>
   ${S.set.tgt!=='same'&&S.set.tgt!==effSrc?`<div class="warn">${ic('trans')}<span>${T(`بنترجم النص إلى ${lname(S.set.tgt)} ونقراه لك. الترجمة من خدمة MyMemory المجانية (تقريبًا 5000 حرف باليوم).`,`Text will be translated to ${lname(S.set.tgt)} and read aloud, using the free MyMemory service (about 5,000 characters a day).`)}</span></div>`:''}
-  <label class="f">${T('الصوت','Voice')} · ${lname(lg)}<select class="in" id="selVoice" ${vs.length?'':'disabled'}><option value="">${T('تلقائي (أفضل صوت متاح)','Auto (best available)')}</option>${vs.map(v=>`<option value="${es(v.voiceURI)}"${S.set.voice===v.voiceURI?' selected':''}>${es(v.name)} · ${es(v.lang)}${v.localService?'':' ☁'}</option>`).join('')}</select></label>
-  ${vs.length?'':`<p class="note">${SY?T('ما في صوت لهذي اللغة على جهازك. في الآيفون: الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات.','No voice for this language on your device. On iPhone: Settings → Accessibility → Spoken Content → Voices.'):T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.')}</p>`}
+  <label class="f">${T('نوع الصوت','Voice type')}<div class="opt3" style="grid-template-columns:1fr 1fr"><button class="${proOn()?'on':''}" data-eng="pro">${ic('voice')}${T('احترافي','Pro')}</button><button class="${proOn()?'':'on'}" data-eng="device">${T('صوت الجهاز','Device')}</button></div></label>
+  ${proOn()?(PRO[lg]?`<label class="f">${T('الصوت','Voice')} · ${lname(lg)}<select class="in" id="selPro" data-lg="${lg}">${PRO[lg].map(v=>`<option value="${v[0]}"${proVoice(lg)===v[0]?' selected':''}>${S.set.ui==='en'?v[2]:v[1]}</option>`).join('')}</select></label>
+  <p class="note">${T(`يكمل القراءة لو طلعت من التطبيق أو قفلت الشاشة. استهلاك هالشهر: ${usedNow().toLocaleString('en')} من ${FREE.toLocaleString('en')} حرف مجاني.`,`Keeps reading when you leave the app or lock the screen. This month: ${usedNow().toLocaleString('en')} of ${FREE.toLocaleString('en')} free characters.`)}</p>`:`<p class="note">${T(`ما عندنا صوت احترافي لـ${lname(lg)} — بنقرا بصوت الجهاز.`,`No pro voice for ${lname(lg)} — device voice will be used.`)}</p>`):''}
+  ${proOn()&&PRO[lg]?'':`<label class="f">${T('الصوت','Voice')} · ${lname(lg)}<select class="in" id="selVoice" ${vs.length?'':'disabled'}><option value="">${T('تلقائي (أفضل صوت متاح)','Auto (best available)')}</option>${vs.map(v=>`<option value="${es(v.voiceURI)}"${S.set.voice===v.voiceURI?' selected':''}>${es(v.name)} · ${es(v.lang)}${v.localService?'':' ☁'}</option>`).join('')}</select></label>`}
+  ${vs.length||(proOn()&&PRO[lg])?'':`<p class="note">${SY?T('ما في صوت لهذي اللغة على جهازك. في الآيفون: الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات.','No voice for this language on your device. On iPhone: Settings → Accessibility → Spoken Content → Voices.'):T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.')}</p>`}
   <div class="spd"><span>${T('السرعة','Speed')}</span><input type="range" id="rate" min="0.5" max="2" step="0.05" value="${S.set.rate}" aria-label="${T('سرعة القراءة','Reading speed')}"><b id="rateV">${(+S.set.rate).toFixed(2)}×</b></div>
   <button class="btn ghost" data-act="testVoice">${ic('voice')}${T('جرّب الصوت','Test voice')}</button>`}
  else{body=`${FKG.card()}<div class="lst">
@@ -718,7 +770,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(ds.del){const d=S.docs.find(x=>x.id===ds.del);sheet(`<h3>${T('حذف المستند؟','Delete document?')}</h3><p class="note">${es(d.title)}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-act="close">${T('إلغاء','Cancel')}</button><button class="btn" style="background:var(--red);color:#fff" data-act="delDo" data-id="${ds.del}">${T('حذف','Delete')}</button></div>`,true);return}
  if(ds.lib){libPage+=+ds.lib;render();return}
  if(ds.view){const was=SP.on&&!SP.paused;stopSpeech(true);SP.view=ds.view;SP.key='';SP.trErr='';setPos(curDoc().pos.page,0);render();if(was)startSpeech();return}
- if(ds.rate){S.set.rate=+ds.rate;save();render();return}
+ if(ds.rate){S.set.rate=+ds.rate;try{A.playbackRate=+ds.rate}catch(e){}save();render();return}
+ if(ds.eng){S.set.engine=ds.eng;save();render();return}
  if(ds.set==='voice'){setTab='voice';go('settings');return}
  if(ds.tab){setTab=ds.tab;render();return}
  if(ds.theme){S.set.theme=ds.theme;save();render();return}
@@ -747,25 +800,30 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(a==='pgNext'){changePage(1);return}
  if(a==='trOk'){S.set.trOk=true;save();SP.trErr='';render();return}
  if(a==='trRetry'){SP.trErr='';render();return}
+ if(a==='testVoice'&&proOn()){const lg=S.set.tgt==='same'?(S.set.src==='auto'?S.set.ui:S.set.src):S.set.tgt;const v=proVoice(lg);
+  if(v){unlockAudio();try{SY&&SY.cancel()}catch(e){}SP.tok=(SP.tok||0)+1;const my=SP.tok;A.onended=null;
+   ttsUrl(lg==='ar'?'هلا والله، هذا صوتي في إسمع. أقرا لك أي نص أو ملف تبيه.':'Hi, this is my voice in ESMAA. I can read any text or file for you.',v).then(u=>{if(SP.tok!==my)return;SP.swap=true;A.src=u;A.playbackRate=+S.set.rate||1;A.play().catch(()=>{});SP.swap=false})
+   .catch(()=>toast(T('الصوت الاحترافي مو متاح الحين','Pro voice unavailable right now')));return}}
  if(a==='testVoice'){if(!SY){toast(T('متصفحك ما يدعم القراءة الصوتية.','Your browser does not support speech.'));return}try{if(SY.speaking||SY.pending)SY.cancel()}catch(e){}
   const lg=S.set.tgt==='same'?(S.set.src==='auto'?S.set.ui:S.set.src):S.set.tgt;const v=pickVoice(lg);const u=new SpeechSynthesisUtterance(lg==='ar'?'هلا، هذا صوتي في إسمع.':'Hi, this is my voice in ESMAA.');if(v){u.voice=v;u.lang=v.lang}else u.lang=lg;u.rate=+S.set.rate||1;SY.speak(u);return}
  if(a==='demo'){addText(S.set.ui==='en'?'ESMAA sample':'مستند تجريبي',S.set.ui==='en'?DEMO_EN:DEMO_AR);toast(T('انضاف مستند تجريبي','Sample added'));go('home');return}
  if(a==='replayIntro'){splashOn=true;splash();return}
- if(a==='aboutApp'){sheet(`${LOGO({sig:true})}<h3 style="text-align:center">ESMAA</h3><p class="note" style="text-align:center">${T('يقرا لك النصوص وملفات PDF بصوت. القراءة من أصوات جهازك، والـ OCR يشتغل على جهازك، وما نرفع ملفاتك.','Reads your texts and PDFs aloud using your device voices; OCR runs on your device and files are never uploaded.')}<br>${T('فكرة وتطوير: عبدالرحمن الفهد','Idea & development: Abdulrahman Al-Fahad')}<br><span class="wm" style="font-size:12px;letter-spacing:.2em">FIKKHA</span></p><button class="btn" data-act="close">${T('تمام','OK')}</button>`,true);return}
+ if(a==='aboutApp'){sheet(`${LOGO({sig:true})}<h3 style="text-align:center">ESMAA</h3><p class="note" style="text-align:center">${T('يقرا لك النصوص وملفات PDF بصوت احترافي، ويكمل لو قفلت الشاشة. الـ OCR يشتغل على جهازك وما نرفع ملفاتك؛ بس الجمل تنرسل لخدمة الصوت عشان تنقرا.','Reads your texts and PDFs aloud with professional voices, even with the screen locked. OCR runs on your device and files are never uploaded; only sentences are sent to the voice service.')}<br>${T('فكرة وتطوير: عبدالرحمن الفهد','Idea & development: Abdulrahman Al-Fahad')}<br><span class="wm" style="font-size:12px;letter-spacing:.2em">FIKKHA</span></p><button class="btn" data-act="close">${T('تمام','OK')}</button>`,true);return}
  if(a==='wipe'){sheet(`<h3>${T('حذف كل البيانات؟','Delete all data?')}</h3><p class="note">${T('بتنحذف كل المستندات والإعدادات من هذا الجهاز. ما تقدر ترجعها.','All documents and settings on this device will be deleted. This cannot be undone.')}</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-act="close">${T('إلغاء','Cancel')}</button><button class="btn" style="background:var(--red);color:#fff" data-act="wipeDo">${T('حذف','Delete')}</button></div>`,true);return}
  if(a==='wipeDo'){stopSpeech(true);const ui=S.set.ui;S=JSON.parse(JSON.stringify(DEF));S.set.ui=ui;S.seen.notice=true;S.seen.about=true;save();closeSheet();route='home';render();return}
 });
 document.addEventListener('click',e=>{const s=e.target.closest('#txt .s');if(!s)return;const i=+s.dataset.i;const d=curDoc();setPos(d.pos.page,i);if(SP.on){SP.paused=false;speakFrom(i);refreshDock()}else highlight(i)});
 document.addEventListener('input',e=>{const t=e.target;
- if(t.id==='rate'){S.set.rate=+t.value;const v=$('#rateV');if(v)v.textContent=(+t.value).toFixed(2)+'×';save()}
+ if(t.id==='rate'){S.set.rate=+t.value;try{A.playbackRate=+t.value}catch(e){}const v=$('#rateV');if(v)v.textContent=(+t.value).toFixed(2)+'×';save()}
  if(t.id==='px')draft.text=t.value;if(t.id==='pt')draft.title=t.value;
  if(t.id==='nmEdit'){S.name=t.value.trim();save()}});
 document.addEventListener('change',e=>{const t=e.target;
- if(t.id==='rate'&&SP.on&&!SP.paused){speakFrom(curDoc().pos.sent)}
+ if(t.id==='rate'&&SP.on&&!SP.paused&&!(proOn()&&!SP.dev)){speakFrom(curDoc().pos.sent)}
  if(t.id==='pf'){startImport(t.files&&t.files[0]);t.value=''}
  if(t.id==='selSrc'){S.set.src=t.value;S.set.voice='';save();render()}
  if(t.id==='selTgt'){S.set.tgt=t.value;S.set.voice='';save();render()}
- if(t.id==='selVoice'){S.set.voice=t.value;save()}});
+ if(t.id==='selVoice'){S.set.voice=t.value;save()}
+ if(t.id==='selPro'){S.set.pv=S.set.pv||{};S.set.pv[t.dataset.lg]=t.value;save()}});
 document.addEventListener('keydown',e=>{if(route!=='reader'||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;
  if(e.key===' '){e.preventDefault();document.querySelector('[data-act="toggle"]').click()}
  if(e.key==='ArrowLeft')changePage(S.set.ui==='en'?-1:1);if(e.key==='ArrowRight')changePage(S.set.ui==='en'?1:-1)});
