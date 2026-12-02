@@ -449,23 +449,55 @@ function ttsUrl(text,voice){const k=voice+'|'+text;if(CACHE.has(k))return CACHE.
  const p=fetch(TTS,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,voice,rate:1})})
   .then(r=>{if(!r.ok)throw new Error('tts '+r.status);return r.blob()}).then(b=>{countUse(text.length);return URL.createObjectURL(b)});
  p.catch(()=>CACHE.delete(k));CACHE.set(k,p);
- if(CACHE.size>40){const [k0,p0]=CACHE.entries().next().value;CACHE.delete(k0);p0.then(u=>setTimeout(()=>URL.revokeObjectURL(u),60000)).catch(()=>{})}
+ if(CACHE.size>8){const [k0,p0]=CACHE.entries().next().value;CACHE.delete(k0);p0.then(u=>setTimeout(()=>URL.revokeObjectURL(u),60000)).catch(()=>{})}
  return p}
 function silentWav(){const n=800,b=new ArrayBuffer(44+n),v=new DataView(b);const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);for(let i=0;i<n;i++)v.setUint8(44+i,128);
  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
 let aUnlocked=false;function unlockAudio(){if(aUnlocked)return;aUnlocked=true;try{A.src=silentWav();const p=A.play();p&&p.catch(()=>{aUnlocked=false})}catch(e){aUnlocked=false}}
-function prefetchNextPage(d){if(isTr(d))return;const np=d.pos.page+1;if(np>=d.pages.length||(d.fail||[]).includes(np))return;const lg=curLang(d),v=proVoice(lg);if(!v)return;
- splitSentences(d.pages[np]).slice(0,2).forEach(x=>ttsUrl(x.t,v))}
-function speakPro(i,sents,lg){const voice=proVoice(lg);const my=SP.tok=(SP.tok||0)+1;
+/* chunk player: whole blocks of text per audio file, next block ready before the current ends,
+   switched inside 'ended' with no waiting -> keeps playing when the iPhone is locked */
+let LIM=2400;
+const vis=()=>document.visibilityState==='visible';
+function pageSents(d,p){if(p===d.pos.page)return readerSents(d);if(p<0||p>=d.pages.length)return null;
+ if((d.fail||[]).includes(p)||!(d.pages[p]||'').trim())return [];
+ let t;if(isTr(d)){const tg=listenLang(d);t=d.tr&&d.tr[tg]&&typeof d.tr[tg][p]==='string'?d.tr[tg][p]:null;if(t==null)return null}else t=d.pages[p];
+ return splitSentences(t)}
+function mkChunk(d,p,a,sents,voice){let b=a,len=sents[a].t.length;while(b+1<sents.length&&len+sents[b+1].t.length+1<=LIM){b++;len+=sents[b].t.length+1}
+ const lens=[];for(let k=a;k<=b;k++)lens.push(sents[k].t.length+1);
+ return {doc:d.id,page:p,a,b,lens,voice,text:sents.slice(a,b+1).map(x=>x.t).join(' ')}}
+function nextChunk(c){const d=curDoc();if(!d||d.id!==c.doc)return null;
+ let s=pageSents(d,c.page);if(s&&c.b+1<s.length)return mkChunk(d,c.page,c.b+1,s,c.voice);
+ for(let p=c.page+1;p<d.pages.length;p++){s=pageSents(d,p);if(s==null)return {wait:true,page:p};if(s.length)return mkChunk(d,p,0,s,c.voice)}
+ return {end:true}}
+function entry(c){const e={c,url:null,err:null};e.p=ttsUrl(c.text,c.voice).then(u=>{e.url=u;return u},er=>{e.err=er;throw er});e.p.catch(()=>{});return e}
+function queueAfter(c){const n=nextChunk(c);SP.nx=n&&n.text?entry(n):n;
+ if(SP.nx&&SP.nx.c){const n2=nextChunk(SP.nx.c);if(n2&&n2.text)ttsUrl(n2.text,n2.voice).catch(()=>{})}
+ const d=curDoc();if(d&&isTr(d)&&S.set.trOk){const tg=listenLang(d);for(let p=c.page+1;p<=c.page+2&&p<d.pages.length;p++){if(!(d.tr&&d.tr[tg]&&typeof d.tr[tg][p]==='string')&&!(d.fail||[]).includes(p))trPage(d,p,tg).catch(()=>{})}}}
+function chunkStarted(c){const d=curDoc();if(!d)return;SP.cur=c;
+ if(c.page!==d.pos.page){setPos(c.page,c.a);SP.pg=-1;SP.key='';if(vis()&&route==='reader')render();else SP.dirty=true}
+ else{setPos(c.page,c.a);if(vis())highlight(c.a)}
+ mediaState();queueAfter(c)}
+function playEntry(e,my){SP.swap=true;A.src=e.url;A.playbackRate=+S.set.rate||1;const p=A.play();SP.swap=false;chunkStarted(e.c);
+ p&&p.catch(err=>{if(SP.tok!==my)return;if(err&&err.name==='NotAllowedError'){SP.paused=true;refreshDock();mediaState();toast(T('اضغط تشغيل عشان نكمل','Tap play to continue'))}})}
+function proFail(err,my,i){if(SP.tok!==my)return;SP.swap=false;const m=String(err&&err.message);
+ if((m.includes('400')||m.includes('413'))&&LIM>500){LIM=Math.floor(LIM/2);speakFrom(i);return}
+ if(err&&err.name==='NotAllowedError'){SP.paused=true;refreshDock();toast(T('اضغط تشغيل عشان نكمل','Tap play to continue'));return}
+ SP.dev=true;toast(m.includes('429')?T('خلص رصيد الأصوات الاحترافية — بنكمل بصوت الجهاز','Pro voice limit reached — using device voice'):T('الصوت الاحترافي مو متاح الحين — بنكمل بصوت الجهاز','Pro voice unavailable — using device voice'));speakFrom(i)}
+function speakPro(i,sents,lg){const d=curDoc();const voice=proVoice(lg);const my=SP.tok=(SP.tok||0)+1;
  try{if(SY&&(SY.speaking||SY.pending))SY.cancel()}catch(e){}
- for(let k=1;k<=3&&i+k<sents.length;k++)ttsUrl(sents[i+k].t,voice);
- if(i>=sents.length-3)prefetchNextPage(curDoc());
- A.onended=()=>{if(SP.tok!==my||!SP.on||SP.paused)return;speakFrom(i+1)};
- ttsUrl(sents[i].t,voice).then(u=>{if(SP.tok!==my||!SP.on||SP.paused)return;SP.swap=true;A.src=u;A.playbackRate=+S.set.rate||1;const p=A.play();SP.swap=false;mediaState();return p})
-  .catch(err=>{if(SP.tok!==my)return;SP.swap=false;
-   if(err&&err.name==='NotAllowedError'){SP.paused=true;refreshDock();toast(T('اضغط تشغيل عشان نكمل','Tap play to continue'));return}
-   SP.dev=true;toast(String(err&&err.message).includes('429')?T('خلص رصيد الأصوات الاحترافية — بنكمل بصوت الجهاز','Pro voice limit reached — using device voice'):T('الصوت الاحترافي مو متاح الحين — بنكمل بصوت الجهاز','Pro voice unavailable — using device voice'));speakFrom(i)})}
+ const e=entry(mkChunk(d,d.pos.page,i,sents,voice));SP.nx=null;
+ A.onended=()=>{if(SP.tok!==my||!SP.on||SP.paused)return;const n=SP.nx;
+  if(n&&n.end){const pg=SP.cur?SP.cur.page:curDoc().pos.page;SP.on=false;SP.cur=null;setPos(pg,0);mediaState();toast(T('خلص المستند','End of document'));if(vis())render();else SP.dirty=true;return}
+  if(n&&n.c&&n.url){playEntry(n,my);return}                       /* ready: switch now, no gap */
+  if(n&&n.c){n.p.then(()=>{if(SP.tok===my&&SP.on&&!SP.paused)playEntry(n,my)},err=>proFail(err,my,n.c.a));return}
+  /* next page still translating / unknown: old path */
+  const c=SP.cur;if(c){const s=pageSents(curDoc(),c.page)||[];speakFrom(s.length)}};
+ e.p.then(()=>{if(SP.tok!==my||!SP.on||SP.paused)return;playEntry(e,my)},err=>proFail(err,my,i))}
+A.addEventListener('timeupdate',()=>{const c=SP.cur,d=curDoc();if(!c||!d||!SP.on||SP.paused||c.page!==d.pos.page||!A.duration||!isFinite(A.duration))return;
+ const tot=c.lens.reduce((x,y)=>x+y,0),at=A.currentTime/A.duration*tot;let acc=0,k=0;for(;k<c.lens.length-1;k++){acc+=c.lens[k];if(acc>at)break}
+ const si=c.a+k;if(si!==d.pos.sent){setPos(d.pos.page,si);if(vis())highlight(si)}});
+document.addEventListener('visibilitychange',()=>{if(vis()&&SP.dirty){SP.dirty=false;if(route==='reader')render()}});
 A.addEventListener('pause',()=>{if(SP.swap||A.ended||!SP.on||SP.paused)return;if(A.currentTime>0.05&&A.duration&&A.currentTime<A.duration-0.05){SP.paused=true;refreshDock();mediaState()}});
 function mediaState(){if(!('mediaSession'in navigator))return;const d=curDoc();
  try{navigator.mediaSession.metadata=new MediaMetadata({title:d?d.title:'ESMAA',artist:'ESMAA · FIKKHA',album:d&&d.pages.length>1?T(`صفحة ${d.pos.page+1} من ${d.pages.length}`,`Page ${d.pos.page+1} of ${d.pages.length}`):'ESMAA',artwork:[{src:'apple-touch-icon.png',sizes:'180x180',type:'image/png'}]})}catch(e){}
