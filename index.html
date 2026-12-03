@@ -237,6 +237,25 @@ select.in{appearance:none;-webkit-appearance:none;background-image:linear-gradie
 .sheet .logo{width:64px;align-self:center}
 .toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:600;background:var(--navy);color:#fff;padding:12px 18px;border-radius:14px;font-size:14px;max-width:min(92vw,420px);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:up .2s}
 :root.dark .toast{background:#fff;color:var(--navy)}
+/* global search */
+.top .srb{position:absolute;top:8px;inset-inline-end:8px;z-index:2;width:40px;height:40px;background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
+.dim.srch{align-items:flex-start;padding:calc(8px + env(safe-area-inset-top)) 8px 8px}
+.dim.srch .sheet{border-radius:20px;max-width:640px;max-height:calc(100dvh - 16px - env(safe-area-inset-top));padding:var(--s3);gap:var(--s2);animation:fd .2s}
+.srq{display:flex;align-items:center;gap:6px}
+.srq .in{min-height:44px;flex:1}
+.srq .iconbtn{width:44px;height:44px;box-shadow:none;background:var(--card2)}
+.srr{overflow:auto;min-height:0;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain}
+.srh{font-size:12px;font-weight:700;color:var(--muted);padding:6px 4px 2px;display:flex;justify-content:space-between;align-items:center}
+.srh button{font-size:12px;color:var(--blue-t);font-weight:600;min-height:28px;padding:0 4px}
+.sri{display:flex;align-items:center;gap:var(--s2);min-height:48px;padding:6px 8px;border-radius:12px;text-align:start;width:100%}
+.sri:hover,.sri:focus-visible{background:var(--card2)}
+.sri .bd{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--soft-g);color:var(--acc);flex:none}
+.sri .bd .ic{width:18px;height:18px}
+.sri .tx{display:flex;flex-direction:column;min-width:0;flex:1}
+.sri b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sri small{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sri mark{background:var(--soft-y);color:inherit;border-radius:3px}
+.sre{padding:14px 6px;color:var(--muted);font-size:14px;text-align:center}
 
 @media (max-height:700px){
  .band{padding:var(--s2) var(--s3)} .bh small{display:none} .top .tt small{display:none}
@@ -383,7 +402,8 @@ const P={
  data:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"/>',
  film:'<rect x="2" y="2" width="20" height="20" rx="2.5"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/>',
  trans:'<path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6"/>',
- bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>'
+ bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'
 };
 const ic=(n,c)=>`<svg class="ic${c?' '+c:''}" viewBox="0 0 24 24" aria-hidden="true">${P[n]||''}</svg>`;
 
@@ -589,7 +609,7 @@ function home(){const d=curDoc()||S.docs[0];const recent=S.docs.slice(0,3);
  const lg=d?listenLang(d):(S.set.src!=='auto'?S.set.src:S.set.ui), v=pickVoice(lg);
  const sp=[.75,1,1.25,1.5].map(r=>`<button class="chip${S.set.rate===r?' on':''}" data-rate="${r}" aria-label="${T('السرعة','Speed')} ${r}">${r}×</button>`).join('');
  return `<section class="scr home">
- <div class="band top">${LOGO({sig:true})}<div class="tt"><span class="wm">ESMAA</span><small>${S.name?T('هلا ','Hi ')+es(S.name):T('اسمع نصوصك وملفاتك','Listen to your texts and files')}</small></div></div>
+ <div class="band top">${srBtn()}${LOGO({sig:true})}<div class="tt"><span class="wm">ESMAA</span><small>${S.name?T('هلا ','Hi ')+es(S.name):T('اسمع نصوصك وملفاتك','Listen to your texts and files')}</small></div></div>
  <div class="band" style="--h:#138A52"><div class="bh"><span class="bd">${ic('bookmark')}</span>${T('كمّل القراءة','Continue')}<small>${d?ago(d.at||d.created):''}</small></div>${cont}</div>
  <div class="band" style="--h:#427DFA"><div class="bh"><span class="bd">${ic('lib')}</span>${T('مكتبتي','My library')}<small>${S.docs.length} ${T('مستند','docs')}</small><button class="all" data-go="library">${T('الكل ›','All ›')}</button></div>
   <div class="row"><div class="sc">${tiles||`<div class="empty">${T('مكتبتك فاضية','Your library is empty')}</div>`}</div><button class="tile add" data-act="addMenu" aria-label="${T('إضافة','Add')}">${ic('plus')}${T('أضف','Add')}</button></div></div>
@@ -602,13 +622,13 @@ function home(){const d=curDoc()||S.docs[0];const recent=S.docs.slice(0,3);
 /* ---------- library (paged, no vertical scroll) ---------- */
 function library(){const per=window.innerWidth>=760?6:6, pages=Math.max(1,Math.ceil(S.docs.length/per));libPage=Math.min(libPage,pages-1);
  const items=S.docs.slice(libPage*per,libPage*per+per).map(d=>`<div class="doc"><button style="position:absolute;inset:0;border-radius:inherit" data-open="${d.id}" aria-label="${es(d.title)}"></button><div class="ty">${ic(d.type==='pdf'?'file':'text')}${d.type==='pdf'?'PDF':T('نص','Text')} · ${d.pages.length} ${T('ص','p')}</div><b>${es(d.title)}</b><div class="ft"><div class="prog"><i style="width:${docProgress(d)}%"></i></div>${docProgress(d)}% · ${ago(d.at||d.created)}</div><button class="del" data-del="${d.id}" aria-label="${T('حذف','Delete')}">${ic('trash')}</button></div>`).join('');
- return `<section class="scr"><div class="hdr"><h1>${T('مكتبتي','My library')}</h1><button class="iconbtn" data-act="addMenu" aria-label="${T('إضافة','Add')}">${ic('plus')}</button></div>
+ return `<section class="scr"><div class="hdr"><h1>${T('مكتبتي','My library')}</h1>${srBtn()}<button class="iconbtn" data-act="addMenu" aria-label="${T('إضافة','Add')}">${ic('plus')}</button></div>
  ${S.docs.length?`<div class="lib">${items}</div><div class="pager"><button class="iconbtn" data-lib="-1" ${libPage?'':'disabled'} aria-label="${T('السابق','Previous')}">${ic('prev')}</button><span>${libPage+1} / ${pages}</span><button class="iconbtn" data-lib="1" ${libPage<pages-1?'':'disabled'} aria-label="${T('التالي','Next')}">${ic('next')}</button></div>`
  :`<div class="drop" style="background:var(--soft-g);border-color:color-mix(in srgb,var(--green) 45%,transparent)">${ic('lib')}<b>${T('مكتبتك فاضية','Your library is empty')}</b><p class="note">${T('الصق نص أو استورد ملف PDF وبيظهر هني.','Paste text or import a PDF and it will appear here.')}</p><div class="duo" style="width:100%;flex:none"><button data-go="paste" style="--h:var(--green)">${ic('text')}${T('الصق نص','Paste text')}</button><button data-go="import">${ic('upload')}PDF</button></div></div>`}</section>`}
 
 /* ---------- paste ---------- */
 let draft={title:'',text:''};
-function paste(){return `<section class="scr"><div class="hdr"><h1>${T('الصق نص','Paste text')}</h1></div><div class="panel card">
+function paste(){return `<section class="scr"><div class="hdr"><h1>${T('الصق نص','Paste text')}</h1>${srBtn()}</div><div class="panel card">
  <input class="in" id="pt" placeholder="${T('العنوان (اختياري)','Title (optional)')}" value="${es(draft.title)}" maxlength="80">
  <textarea class="in" id="px" dir="auto" placeholder="${T('الصق النص هني أو اكتبه…','Paste or type your text here…')}">${es(draft.text)}</textarea>
  <div id="perr"></div>
@@ -617,7 +637,7 @@ function paste(){return `<section class="scr"><div class="hdr"><h1>${T('الصق
 /* ---------- PDF import ---------- */
 let IMP=null; /* {name,total,done,pages:[{s:'w'|'t'|'o'|'x',text}],phase,err,ocrOk} */
 function importer(){
- if(!IMP)return `<section class="scr"><div class="hdr"><h1>${T('استورد PDF','Import PDF')}</h1></div><div class="panel card">
+ if(!IMP)return `<section class="scr"><div class="hdr"><h1>${T('استورد PDF','Import PDF')}</h1>${srBtn()}</div><div class="panel card">
   <label class="drop" for="pf" style="cursor:pointer">${ic('upload')}<b>${T('اختار ملف PDF من جهازك','Choose a PDF from your device')}</b><span class="note">${T('نقرا النص منه، والصفحات الممسوحة نقراها بتقنية قراءة الصور (OCR) على جهازك.','We extract its text; scanned pages are read with on-device OCR.')}</span><span class="btn blue" style="width:auto;padding:0 24px">${T('اختيار ملف','Choose file')}</span></label>
   <input type="file" id="pf" accept="application/pdf,.pdf" class="sr">
   <p class="note" style="display:flex;gap:6px;align-items:flex-start">${ic('lock')}${T('ملفك ما ينرفع لأي مكان. نحمّل بس أدوات القراءة نفسها من الإنترنت أول مرة.','Your file is never uploaded. Only the reading tools themselves are downloaded the first time.')}</p></div></section>`;
@@ -625,7 +645,7 @@ function importer(){
  const fails=IMP.pages.filter(p=>p.s==='x').length, ocrs=IMP.pages.filter(p=>p.s==='o').length;
  const cells=IMP.pages.map((p,i)=>`<div class="pg ${p.s}" title="${i+1}">${i+1}<small>${p.s==='t'?T('نص','text'):p.s==='o'?'OCR':p.s==='x'?T('تعذّر','failed'):'…'}</small></div>`).join('');
  const busy=IMP.phase!=='done'&&IMP.phase!=='error';
- return `<section class="scr"><div class="hdr"><h1>${es(IMP.name)}</h1></div><div class="panel card">
+ return `<section class="scr"><div class="hdr"><h1>${es(IMP.name)}</h1>${srBtn()}</div><div class="panel card">
   <div style="display:flex;justify-content:space-between;font-size:14px"><b>${IMP.phase==='done'?T('خلصنا','Done'):IMP.phase==='error'?T('صار خطأ','Error'):IMP.phase==='ocr'?T('قراءة الصفحات الممسوحة…','Reading scanned pages…'):IMP.phase==='needOcr'?T('صفحات تحتاج قراءة صور','Some pages need OCR'):IMP.phase==='load'?T('تحميل أدوات القراءة…','Loading reader tools…'):T('استخراج النص…','Extracting text…')}</b><span dir="ltr">${IMP.done}/${IMP.total||'?'}</span></div>
   <div class="bar2" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div>
   ${IMP.err?`<div class="errbox">${es(IMP.err)}</div>`:''}
@@ -704,7 +724,7 @@ function reader(){const d=curDoc();if(!d){route='home';return home()}
  const sl=docLang(d),tl=listenLang(d),trans=sl!==tl,tv=trans&&SP.view==='tr',ready=!tv||pageText(d)!=null;
  if(tv&&!ready&&S.set.trOk&&!SP.trBusy&&!SP.trErr&&!failed)setTimeout(()=>ensureTr(curDoc()),0);
  return `<section class="scr reader noTabs">
- <div class="hdr"><button class="iconbtn" data-go="home" aria-label="${T('رجوع','Back')}">${ic('back')}</button><h1>${es(d.title)}</h1>${LOGO({cls:SP.on&&!SP.paused?'eq':'',sig:false}).replace('class="logo','style="width:44px;border-radius:12px" class="logo')}</div>
+ <div class="hdr"><button class="iconbtn" data-go="home" aria-label="${T('رجوع','Back')}">${ic('back')}</button><h1>${es(d.title)}</h1>${srBtn()}${LOGO({cls:SP.on&&!SP.paused?'eq':'',sig:false}).replace('class="logo','style="width:44px;border-radius:12px" class="logo')}</div>
  <div class="rmeta">${tv?`<span class="tag t">${T('مترجم','Translated')} · ${lname(sl)} ← ${lname(tl)}</span>`:`<span class="tag">${T('الأصل','Original')} · ${lname(sl)}</span>`}<span class="sp">${p+1} / ${n}</span></div>
  <div class="page card" id="pageBox">${failed?`<div class="failpg"><div class="warn">${ic('alert')}<span>${T('هذي الصفحة ما قدرنا نقرا نصها (يمكن صورة غير واضحة). ما تخطيناها — تقدر تنتقل للي بعدها.','We could not read this page’s text (maybe an unclear image). It was not skipped — you can move to the next one.')}</span></div></div>`:`${!ready?trBox():`<div class="txt" id="txt" dir="auto" lang="${tv?tl:sl}"></div><div class="measure txt" id="meas" dir="auto"></div>`}`}</div>
  <div class="pdots" id="pdots" aria-hidden="true"></div>
@@ -797,7 +817,7 @@ function settings(){const tab=(k,l)=>`<button class="${setTab===k?'on':''}" data
   <button data-act="replayIntro">${ic('film')}${T('شوف المقدمة مرة ثانية','Replay intro')}</button>
   <button data-act="aboutApp">${ic('info')}${T('عن ESMAA','About ESMAA')}</button>
   <button class="danger" data-act="wipe">${ic('trash')}${T('حذف كل البيانات','Delete all data')}</button></div>`}
- return `<section class="scr"><div class="hdr"><h1>${T('الإعدادات','Settings')}</h1></div><div class="set card"><div class="seg">${tab('general',T('عام','General'))}${tab('voice',T('الصوت واللغة','Voice'))}${tab('account',T('الحساب','Account'))}</div>${body}</div></section>`}
+ return `<section class="scr"><div class="hdr"><h1>${T('الإعدادات','Settings')}</h1>${srBtn()}</div><div class="set card"><div class="seg">${tab('general',T('عام','General'))}${tab('voice',T('الصوت واللغة','Voice'))}${tab('account',T('الحساب','Account'))}</div>${body}</div></section>`}
 
 /* ---------- actions ---------- */
 function addMenu(){sheet(`<h3>${T('شنو تبي تضيف؟','What do you want to add?')}</h3><div class="duo" style="flex:none;height:96px"><button data-go="paste">${ic('text')}${T('الصق نص','Paste text')}</button><button data-go="import">${ic('upload')}${T('استورد PDF','Import PDF')}</button></div><button class="btn ghost" data-act="close">${T('إلغاء','Cancel')}</button>`)}
@@ -824,6 +844,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  if(ds.fs){S.set.fs=+ds.fs;document.documentElement.style.setProperty('--fs',ds.fs+'px');save();render();return}
  const a=ds.act;if(!a)return;
  if(a==='close'){closeSheet();return}
+ if(a==='search'){openSearch();return}
  if(a==='seenNotice'){S.seen.notice=true;save();render();return}
  if(a==='seenAbout'){S.seen.about=true;save();render();return}
  if(a==='obBack'){S.seen.notice=false;save();render();return}
@@ -936,6 +957,66 @@ document.addEventListener('submit',e=>{if(e.target&&e.target.id==='fkgform'){e.p
 function card(){const a=acct();return `<div class="fkg-card"><b>${GT('الحساب','Account')}</b><p>${a?GT('مسجّل الدخول بـ: ','Signed in as ')+`<span dir="ltr">${es(a.email)}</span>`:GT('أنت ضيف — بياناتك محفوظة على هذا الجهاز فقط.','Guest — your data is saved on this device only.')}</p><div class="fkg-cb">${a?'':`<button class="fkg-sbtn pri" data-fkg="email2">${GT('الدخول بالبريد الإلكتروني','Sign in with email')}</button>`}<button class="fkg-sbtn" data-fkg="out">${GT('تسجيل الخروج','Sign out')}</button></div></div>`}
 return {card,show,acct,redraw:draw};})();
 FKG.isGuest=()=>{try{return localStorage.getItem('fkg_guest_esmaa')==='1'}catch(e){return false}};
+
+/* ---------- global search ---------- */
+function srBtn(){return `<button class="iconbtn srb" data-act="search" aria-label="${T('بحث','Search')}">${ic('search')}</button>`}
+const NRM=s=>String(s==null?'':s).toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776));
+const SEC=[
+ {i:'home',a:'الرئيسية',e:'Home',k:'home start رئيسيه بدايه كمل القراءه continue',go:'home'},
+ {i:'lib',a:'مكتبتي',e:'My library',k:'library documents files مستندات ملفات حذف delete',go:'library'},
+ {i:'text',a:'الصق نص',e:'Paste text',k:'paste text write نص كتابه لصق اضافه add',go:'paste'},
+ {i:'upload',a:'استورد PDF',e:'Import PDF',k:'import pdf file upload ocr scan استيراد ملف مسح صور',go:'import'},
+ {i:'globe',a:'لغة التطبيق',e:'App language',k:'language english arabic لغه انجليزي عربي settings اعدادات',go:'settings',tab:'general'},
+ {i:'moon',a:'المظهر (ليلي / صباحي)',e:'Appearance (dark / light)',k:'theme dark light mode night ثيم ليلي مسائي صباحي وضع داكن',go:'settings',tab:'general'},
+ {i:'text',a:'حجم الخط',e:'Text size',k:'font size text big small خط حجم كبير صغير',go:'settings',tab:'general'},
+ {i:'info',a:'الاسم',e:'Name',k:'name اسم',go:'settings',tab:'general'},
+ {i:'voice',a:'الصوت',e:'Voice',k:'voice speaker pro device azure صوت احترافي جهاز قارئ',go:'settings',tab:'voice'},
+ {i:'voice',a:'سرعة القراءة',e:'Reading speed',k:'speed rate fast slow سرعه سريع بطيء',go:'settings',tab:'voice'},
+ {i:'trans',a:'لغة النص والترجمة',e:'Text language & translation',k:'translate translation language listen ترجمه لغه استماع',go:'settings',tab:'voice'},
+ {i:'lock',a:'الحساب',e:'Account',k:'account login sign out logout email guest حساب دخول خروج ضيف ايميل',go:'settings',tab:'account'},
+ {i:'data',a:'أضف مستند تجريبي',e:'Add a sample document',k:'demo sample test تجريبي تجربه',act:'demo'},
+ {i:'film',a:'شوف المقدمة',e:'Replay intro',k:'intro splash مقدمه',act:'replayIntro'},
+ {i:'info',a:'عن ESMAA',e:'About ESMAA',k:'about privacy عن خصوصيه',act:'aboutApp'},
+ {i:'trash',a:'حذف كل البيانات',e:'Delete all data',k:'delete wipe reset clear حذف مسح',go:'settings',tab:'account'}];
+let SR={q:'',all:{},hits:[]},srT=0;const SRC=new Map();
+function docIdx(d){const k=d.id+'|'+d.pages.length+'|'+d.pages.reduce((n,p)=>n+(p?p.length:0),0);let c=SRC.get(d.id);if(c&&c.k===k)return c;
+ c={k,t:NRM(d.title),pages:d.pages.map(p=>NRM(p))};SRC.set(d.id,c);return c}
+function srMark(s,ws){s=String(s||'');const n=NRM(s);if(n.length!==s.length)return es(s);const w=ws.find(x=>x&&n.includes(x));if(!w)return es(s);const i=n.indexOf(w);return es(s.slice(0,i))+'<mark>'+es(s.slice(i,i+w.length))+'</mark>'+es(s.slice(i+w.length))}
+function srSnip(t,ws){const n=NRM(t);if(n.length!==t.length)return es(t.slice(0,90));const i=Math.max(0,n.indexOf(ws[0]));const a=Math.max(0,i-30);return (a?'…':'')+srMark(t.slice(a,a+110),ws)}
+function srRun(q){const ws=NRM(q).split(/\s+/).filter(Boolean);const out={doc:[],sec:[]};SR.hits=[];if(!ws.length)return out;
+ S.docs.forEach(d=>{const c=docIdx(d);const tAll=ws.every(w=>c.t.includes(w));let page=-1,sent=-1,snip='';
+  const allIn=ws.every(w=>c.t.includes(w)||c.pages.some(p=>p.includes(w)));if(!allIn)return;
+  for(let p=0;p<c.pages.length&&page<0;p++){if(!ws.some(w=>c.pages[p].includes(w)))continue;const ss=splitSentences(d.pages[p]||'');
+   let best=ss.findIndex(s=>{const n=NRM(s.t);return ws.every(w=>n.includes(w))});if(best<0)best=ss.findIndex(s=>NRM(s.t).includes(ws.find(w=>c.pages[p].includes(w))));
+   if(best>=0){page=p;sent=best;snip=srSnip(ss[best].t,ws.filter(w=>NRM(ss[best].t).includes(w)))}}
+  const r=c.t.startsWith(ws[0])&&tAll?0:tAll?1:2;
+  out.doc.push({r,i:d.type==='pdf'?'file':'text',t:srMark(d.title,ws),s:page>=0?`${T('ص','p')} ${page+1} · ${snip}`:`${d.type==='pdf'?'PDF':T('نص','Text')} · ${d.pages.length} ${T('ص','p')}`,run:()=>srOpenDoc(d.id,page,sent)})});
+ SEC.forEach(x=>{const tt=NRM(x.a+' '+x.e),all=tt+' '+NRM(x.k);if(!ws.every(w=>all.includes(w)))return;const ti=NRM(T(x.a,x.e));
+  out.sec.push({r:ti.startsWith(ws[0])?0:ws.every(w=>tt.includes(w))?1:2,i:x.i,t:es(T(x.a,x.e)),s:x.tab?T('الإعدادات','Settings'):x.act?T('إجراء','Action'):T('قسم','Section'),run:()=>srGoSec(x)})});
+ out.doc.sort((a,b)=>a.r-b.r);out.sec.sort((a,b)=>a.r-b.r);return out}
+function srOpenDoc(id,page,sent){const d=S.docs.find(x=>x.id===id);if(!d)return;if(SP.on)stopSpeech(true);
+ if(page>=0){if(docLang(d)!==listenLang(d))SP.view='orig';d.done=false;d.pos={page,sent:Math.max(0,sent),frac:Math.max(0,sent)/Math.max(1,splitSentences(d.pages[page]||'').length)}}
+ openDoc(id);if(page>=0&&sent>=0)setTimeout(()=>{highlight(sent);const e=document.querySelector(`#txt .s[data-i="${sent}"]`);e&&e.classList.add('cur')},60)}
+function srGoSec(x){if(x.tab)setTab=x.tab;if(x.go)go(x.go);
+ if(x.act){const b=document.createElement('button');b.dataset.act=x.act;b.hidden=true;document.body.appendChild(b);b.click();b.remove()}}
+function srRow(r,k){return `<button class="sri" data-sr="${k}"><span class="bd">${ic(r.i)}</span><span class="tx"><b dir="auto">${r.t}</b><small dir="auto">${r.s}</small></span></button>`}
+function srDraw(){const box=$('#srr');if(!box)return;const q=SR.q.trim();SR.hits=[];
+ const grp=(key,title,list)=>{if(!list.length)return '';const more=list.length>8&&!SR.all[key];const show=more?list.slice(0,8):list;
+  return `<div class="srh"><span>${title} · ${list.length}</span>${more?`<button data-srall="${key}">${T('عرض الكل','Show all')}</button>`:''}</div>`+show.map(r=>{SR.hits.push(r);return srRow(r,SR.hits.length-1)}).join('')};
+ if(!q){const quick=SEC.filter(x=>x.go&&!x.tab).concat([{i:'gear',a:'الإعدادات',e:'Settings',go:'settings',tab:'general'}]).map(x=>({i:x.i,t:es(T(x.a,x.e)),s:T('قسم','Section'),run:()=>srGoSec(x)}));
+  const rec=S.docs.slice(0,3).map(d=>({i:d.type==='pdf'?'file':'text',t:es(d.title),s:`${docProgress(d)}%`,run:()=>srOpenDoc(d.id,-1,-1)}));
+  box.innerHTML=grp('rec',T('آخر المستندات','Recent documents'),rec)+grp('quick',T('الأقسام','Sections'),quick);return}
+ const o=srRun(q);const h=grp('doc',T('مستنداتك','Your documents'),o.doc)+grp('sec',T('الأقسام والإعدادات','Sections & settings'),o.sec);
+ box.innerHTML=h||`<div class="sre">${T(`ما لقينا شي لـ «${es(q)}»`,`Nothing found for “${es(q)}”`)}<br><small>${T('جرّب كلمة ثانية أو جزء من الجملة','Try another word or part of a sentence')}</small></div>`}
+function openSearch(){closeSheet();SR={q:'',all:{},hits:[]};const d=document.createElement('div');d.className='dim srch';d.id='dim';
+ d.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-label="${T('بحث','Search')}"><div class="srq"><input type="search" class="in" id="srIn" dir="auto" enterkeyhint="search" autocomplete="off" placeholder="${T('دوّر في ESMAA…','Search ESMAA…')}" aria-label="${T('بحث','Search')}"><button class="iconbtn" data-srx="1" aria-label="${T('إغلاق','Close')}">${ic('x')}</button></div><div class="srr" id="srr"></div></div>`;
+ d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-srx]')){closeSheet();return}
+  const al=e.target.closest('[data-srall]');if(al){SR.all[al.dataset.srall]=1;srDraw();return}
+  const r=e.target.closest('[data-sr]');if(r){const h=SR.hits[+r.dataset.sr];closeSheet();h&&h.run()}});
+ const inp=d.querySelector('#srIn');inp.addEventListener('input',()=>{clearTimeout(srT);srT=setTimeout(()=>{SR.q=inp.value;SR.all={};srDraw()},120)});
+ inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(srT);SR.q=inp.value;srDraw();const h=SR.hits[0];if(h&&SR.q.trim()){closeSheet();h.run()}}});
+ document.body.appendChild(d);srDraw();setTimeout(()=>inp.focus(),30)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.dim.srch'))closeSheet()});
 
 applyPrefs();
 if(new URLSearchParams(location.search).has('nosplash')){splashOn=false;afterSplash()}else{render();splash()}
